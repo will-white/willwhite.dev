@@ -1,0 +1,162 @@
+import { ArticleLayout } from '../../components/ArticleLayout';
+import { articleMetadata } from '../../lib/metadata';
+
+export const article = {
+  author: 'William White',
+  date: '2026-12-31',
+  title: 'm3x: Material 3 for Bootstrap markup, in pure CSS',
+  description:
+    'One set of Sass mixins that emits both Material 3 and Bootstrap 5.3 class names, every value a CSS custom property, no runtime JavaScript, and six themes from the same components.',
+};
+
+export const slug = 'm3x-material-3-for-bootstrap';
+
+export const metadata = articleMetadata(article, slug);
+
+export default (props) => (
+  <ArticleLayout article={article} slug={slug} {...props} />
+);
+
+[m3x](https://github.com/will-white/bootstrap-material-library) is Material 3
+(Material You) as a pure CSS and Sass design system, with a complete
+Bootstrap 5.3 interop surface. Point an existing Bootstrap page at it and
+`.btn.btn-primary` renders as a Material filled button. The page needs
+nothing from `bootstrap.css`, and keeps Bootstrap's JavaScript only if it
+still wants it.
+
+{/* TODO(Will): a sentence on why you built it (the codebase or itch it came from). */}
+
+## One implementation, two vocabularies
+
+Every component is written once, as Sass mixins. The library's own
+`.m3-*` classes and Bootstrap's class names are both emitted from those
+same mixins, so `.btn.btn-primary` and `.m3-btn.m3-btn--filled` can't drift
+apart. The Bootstrap layer is mostly a mapping:
+
+```scss
+// src/compat/bootstrap/_button.scss
+.btn {
+  @include button.base($check: '.btn-check');
+  @include button.min-inline-size;
+}
+
+.btn-primary {
+  @include button.filled;
+}
+
+.btn-secondary {
+  @include button.tonal;
+}
+```
+
+That's what makes a gradual migration possible. Stock Bootstrap can be
+loaded into a reserved cascade layer alongside m3x and a page re-skinned
+one zone at a time. Bootstrap's own per-component variables, such as
+`--bs-btn-bg`, keep working too.
+
+## Every value is a custom property
+
+Colours, lengths, radii, focus rings, spacing, durations, easings,
+z-indices and opacities all resolve through a four-tier token chain:
+
+1. **Reference:** raw palette steps (`--md-ref-palette-*`), generated as
+   OKLCH tonal palettes from a single seed colour.
+2. **System:** roles like `--md-sys-color-primary`, using Material's own
+   token names, so output from Material Theme Builder or a Figma token
+   export works with no adapter.
+3. **Component:** `--m3-btn-container-color`, `--m3-card-shape`, and so on.
+4. **Private:** per-instance plumbing with an underscore prefix, which is
+   explicitly not API.
+
+One rule makes the chain useful: a default is never set as a `:root`
+alias. It's written as the `var()` fallback at the point of use:
+
+```css
+.m3-btn {
+  background-color: var(--m3-btn-container-color, var(--md-sys-color-primary));
+}
+```
+
+So setting `--md-sys-color-primary` on any ancestor, whether the whole page,
+one section or one card, re-themes every component inside it, in both
+vocabularies at once. A test enforces the rule so it can't quietly erode.
+Light and dark, three contrast levels and four density steps are an
+attribute or one property on any element.
+
+## No JavaScript
+
+Theming, dark mode, interaction states and every component are pure CSS on
+semantic HTML: `<button>`, `<input>`, `<dialog>`, `<details>`. Where
+Material's spec assumes a script, m3x uses a native element or a CSS
+equivalent instead. Menus are popovers placed with anchor positioning,
+dialogs are `<dialog>`, and expanding panels are animated `<details>`.
+Bootstrap's `bootstrap.bundle.js` keeps working because m3x styles the state
+classes it toggles (`.show`, `.collapsing`, `.active`). A suite runs the real
+Bootstrap bundle against every theme, with stock Bootstrap as the control,
+and checks for the same events, focus and ARIA state.
+
+## Modern CSS, with a floor
+
+The only hard requirement is cascade layers (`@layer`), Baseline since 2022.
+Everything newer sits behind `@supports` or a media query, with a
+documented fallback:
+
+- `light-dark()` switches schemes; without it, a media-query dark scheme.
+- Spring easings use `linear()`; without it, cubic-bezier stand-ins of the
+  same duration.
+- The top app bar animates with `animation-timeline: scroll()`; without
+  it, you toggle a class yourself.
+- `appearance: base-select` gives fully styled selects; without it, a
+  styled native select.
+- `::details-content` with `interpolate-size` animates disclosures;
+  without them, they open instantly.
+
+The same components also build five more themes: Neutral, plus unofficial
+Apple, Fluent 2, Bootstrap and Carbon looks that bundle no proprietary fonts
+or icons. The base never names a design system's values, only roles the
+theme fills in. A test enforces that, so adding a theme doesn't mean
+touching components.
+
+## Testing a stylesheet like a program
+
+CSS is usually tested by eye. m3x has 44 test suites that run the built
+stylesheets in real browsers (Chromium locally, plus Firefox and WebKit in
+CI):
+
+- **Parity with the real thing.** Computed styles, grid layouts at every
+  breakpoint in both directions, and Bootstrap's variables are compared
+  against stock Bootstrap 5.3. Material values are checked against the
+  tokens Google ships in `@material/web`.
+- **Accessibility.** axe-core runs on the fixtures, the demos and every HTML
+  example in the docs. Focus indicators are measured from screenshots
+  across light, dark, high contrast and forced colours. Text spacing and
+  200% zoom are checked with German, Japanese and Arabic text, right to
+  left, at 320px.
+- **The docs themselves.** Every class and token the docs mention must
+  exist, links must resolve, and the published size tables must be within
+  4% of the real build.
+
+The part I find most interesting is mutation testing. A script plants small
+faults in the built CSS and checks which ones no suite catches. A survivor
+is a blind spot, and a ledger of known gaps is only allowed to shrink.
+
+## How it was built
+
+Most of the code was written by AI coding agents, with me reviewing and
+merging. The repo is set up for exactly that. The mutation loop produces a
+queue of blind spots, an agent takes one round at a time to close one, and
+a guard script checks the result before "a person merges". In the docs'
+words: "The agent chooses and writes changes; it does not judge them."
+Every verdict comes from an ordinary, deterministic script.
+
+{/* TODO(Will): your take on working this way. Keep, trim, or cut this section. */}
+
+## Trying it
+
+m3x isn't on npm yet. Clone the repo and run `npm install`, which builds
+every theme into `dist/` (`npm run build -- carbon` builds just one). Or
+`@use` the Sass source directly to set your own seed colour or build only
+the components you need. Each theme comes as a full build and as a "core"
+build without the Bootstrap layer, which is 34–41% smaller minified. The
+`demo/` folder has a catalogue of every component and a page that switches
+between all six themes.

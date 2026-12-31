@@ -1,0 +1,140 @@
+import { ArticleLayout } from '../../components/ArticleLayout';
+import { articleMetadata } from '../../lib/metadata';
+
+export const article = {
+  author: 'William White',
+  date: '2026-12-31',
+  title: 'Meridian: a self-hosted finance app that shows its work',
+  description:
+    'A spending plan, investment tracking down to the lot, and a Monte Carlo retirement planner, running in Docker on a home server, and checked against an independent calculator.',
+};
+
+export const slug = 'building-meridian-self-hosted-finance';
+
+export const metadata = articleMetadata(article, slug);
+
+export default (props) => (
+  <ArticleLayout article={article} slug={slug} {...props} />
+);
+
+[Meridian](https://github.com/will-white/meridian) is personal finance for
+one household, self-hosted. It combines a Simplifi-style spending plan and
+cash-flow projection, an Actual Budget-style multi-month budget grid,
+investment tracking at the holding and lot level, and a retirement planner
+with Monte Carlo simulation and a tax engine. Bank data comes in through
+SimpleFIN, and the whole thing runs in Docker Compose on a server at home.
+It is read-only toward every institution: it never moves money.
+
+{/* TODO(Will): a sentence or two on why you built it and what it replaces. */}
+
+It is a TypeScript monorepo: a Fastify API, a React and Vite front end, a
+worker for syncs and simulations, Drizzle over PostgreSQL 16, and Vitest
+everywhere. The stack is ordinary on purpose. The interesting parts are
+the rules that sit on top of it.
+
+## Money is an integer
+
+Money is integer cents in a `bigint` column. Share quantities and prices
+are `numeric(20,8)`. There are no floats for money anywhere outside the
+simulation engine, and even that converts once on the way in and once on
+the way out. Rounding is written down rather than left to the language:
+division truncates toward zero, "half away from zero" happens only at
+named call sites, and splitting a total across rows uses largest remainder
+so the cents always add back up.
+
+It sounds pedantic until the investment views have to reconcile to a
+brokerage statement. The gate for that phase was "account values match
+brokerage statements to the dollar on a chosen date", and every screen that
+shows a value goes through one valuation function so they can't drift
+apart.
+
+## The ledger is where the bugs live
+
+The retirement planner is the flashy part, but most of the hard problems
+are in the boring ledger:
+
+- **Syncs that survive outages.** Each SimpleFIN sync overlaps the last
+  seven days, and the high-water mark only moves after a complete
+  response, so a few weeks offline loses nothing. Raw responses are logged
+  before parsing, so a field the parser got wrong can be re-read without
+  a resync.
+- **Pending becomes posted.** A posted charge replaces its pending row by
+  amount (allowing for a tip or a settled hold), a date within five days,
+  and description similarity, keeping the row's id and anything the user
+  already edited.
+- **Transfers pair up.** An outflow pairs with the exactly-opposite inflow
+  in another account within three days, closest date first. Paired legs
+  drop out of the budget, and two rows a person has un-paired never pair
+  again. Rules never override a decision made by hand.
+- **Rules can't hang the app.** Payee and category rules run in order with
+  case- and accent-insensitive matching, and patterns run on RE2, so a
+  badly written regex is linear time instead of a stalled import.
+
+## Checking a planner against something that isn't itself
+
+A retirement planner that's wrong is worse than none, and you can't eyeball
+a Monte Carlo run. So the tax, Social Security and required-withdrawal
+engine is checked against an independent calculator that lives in the same
+repo but "imports nothing from `src/`", enforced by a test that scans its
+imports, and written from reference sheets by an implementer who hadn't
+read the engine.
+
+The planner runs three ways: resampled history (the default, 10,000 paths),
+a random market, and every historical start year. For the historical runs
+it prefers complete cycles over wrapping around, because "a wrap-around
+sequence (2025 followed by 1928) never happened". Rerunning the classic 4%
+rule over 1928–2025 gets the same 69 start years and the same failing
+years as the reference calculator, and lands within five points of the
+Trinity study. The random numbers come from a counter-based generator keyed
+by seed, path and step, so a result is identical on one thread or four.
+
+On top of that sit "studies" that answer specific questions, such as which
+accounts to draw from first, whether to convert to Roth, and when to claim
+Social Security. Each answer says how much the choice gains over the plain
+one, and whether that gain held on futures the search hadn't seen.
+
+## Self-hosted means owning the failure modes
+
+Running your own finance app means nobody else is on call, so the
+deployment is built to be hard to get wrong:
+
+- **Almost nothing can reach the internet.** The database and web
+  containers sit on a network with no route out. Only the worker (for
+  SimpleFIN and optional prices), the backup container, and the Caddy
+  proxy can reach other hosts. Remote access is Tailscale; the README
+  says plainly, "Do not port-forward."
+- **Auth assumes the password leaks.** Passwords use Argon2id, TOTP is
+  mandatory, and passkeys are optional. Sessions are stored only as
+  hashes, so a backup holds nothing that can sign you in. Bank access
+  URLs and TOTP secrets are encrypted with a key that never goes into the
+  database or a backup.
+- **A backup counts only if it restores.** Nightly dumps are encrypted, and
+  one "counts only when every step worked and the new file decrypts and
+  reads to pg_dump's closing line". Once a month the backup container
+  restores into a throwaway database and checks it. The health check goes
+  red after 26 hours without a verified backup.
+- **The README is tested.** CI runs a recovery rehearsal that takes its
+  commands straight from the README, so instructions that drift from
+  reality fail the build.
+
+## How it was built
+
+Meridian was built in six phases (ledger, spending plan, investments,
+retirement v1 and v2, polish), each with a written plan and a gate it had
+to pass before the next one started. Most of the code was written by AI
+coding agents working from those plans, with me reviewing and merging pull
+requests. What made that workable was the scaffolding: hand-calculated test
+cases with the derivation in a comment for anything involving money, tax
+or matching, an explicit "never weaken a test to get green" rule, and
+review rounds by agents who built none of the code being reviewed.
+
+{/* TODO(Will): your take on working this way. Keep, trim, or cut this section. */}
+
+## What's left
+
+Everything so far has been checked on synthetic data, never on a real bank,
+brokerage or tax return. The repo keeps a list of what only the owner can
+do: run real SimpleFIN syncs for a few months, import real files of each
+type, reconcile against an actual statement, and compare the planner with
+an outside calculator. That's the next phase, and it's the one that decides
+whether Meridian replaces anything.

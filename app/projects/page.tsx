@@ -26,6 +26,30 @@ type Project = {
 
 const personalProjects: Project[] = [
   {
+    name: 'Meridian',
+    description:
+      'Self-hosted personal finance for one household: bank sync via SimpleFIN, a multi-month spending plan, investment tracking down to the lot, and a Monte Carlo retirement planner with a tax engine.',
+    link: {
+      href: 'https://github.com/will-white/meridian',
+      label: 'github/meridian',
+    },
+    logo: github,
+    tags: ['TypeScript', 'React', 'PostgreSQL', 'Docker'],
+    writeUp: '/blog/building-meridian-self-hosted-finance/',
+  },
+  {
+    name: 'm3x',
+    description:
+      'Material 3 as a pure CSS/Sass design system. One set of mixins emits both Material and Bootstrap 5.3 class names, with every value a custom property and no runtime JavaScript.',
+    link: {
+      href: 'https://github.com/will-white/bootstrap-material-library',
+      label: 'github/bootstrap-material-library',
+    },
+    logo: github,
+    tags: ['CSS', 'Sass', 'Bootstrap', 'Material 3'],
+    writeUp: '/blog/m3x-material-3-for-bootstrap/',
+  },
+  {
     name: 'Personal Kubernetes Cluster',
     description:
       'Spouse approved self hosted cluster driven by Kubernetes and GitOps using Flux.',
